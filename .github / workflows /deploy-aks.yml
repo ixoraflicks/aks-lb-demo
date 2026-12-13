@@ -1,0 +1,47 @@
+name: Build and Deploy to AKS
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and Push Docker Image to ACR
+        run: |
+          az acr login --name ${{ secrets.ACR_NAME }}
+          IMAGE_TAG=${{ github.sha }}
+          FULL_IMAGE="${{ secrets.ACR_NAME }}.azurecr.io/aks-lb-demo:${IMAGE_TAG}"
+          docker build -t $FULL_IMAGE ./app
+          docker push $FULL_IMAGE
+
+      - name: Set AKS Context
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+
+      - name: Deploy Manifests to AKS
+        run: |
+          sed -i "s|ACR_PLACEHOLDER|${{ secrets.ACR_NAME }}|g" k8s/deployment.yaml
+          sed -i "s|IMAGE_TAG_PLACEHOLDER|${{ github.sha }}|g" k8s/deployment.yaml
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/hpa.yaml
+          kubectl rollout status deployment/aks-lb-demo --timeout=120s
