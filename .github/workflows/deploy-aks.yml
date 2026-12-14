@@ -5,41 +5,42 @@ on:
     branches:
       - main
 
-permissions:
-  id-token: write     # required for OIDC
-  contents: read
-
 jobs:
-  deploy:
+  build-and-deploy:
     runs-on: ubuntu-latest
-    environment: production   # only if the secrets are stored in a GitHub environment
+    env:
+      ACR_NAME: acrlbdemo78864
+      AKS_RESOURCE_GROUP: rg-aks-lb-demo
+      AKS_CLUSTER_NAME: aks-lb-demo
+
     steps:
-      - name: Azure Login via OIDC
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Build and Push Docker Image to ACR
         run: |
-          az acr login --name ${{ secrets.ACR_NAME }}
+          az acr login --name $ACR_NAME
           IMAGE_TAG=${{ github.sha }}
-          FULL_IMAGE="${{ secrets.ACR_NAME }}.azurecr.io/aks-lb-demo:${IMAGE_TAG}"
+          FULL_IMAGE="${ACR_NAME}.azurecr.io/aks-lb-demo:${IMAGE_TAG}"
           docker build -t $FULL_IMAGE ./app
           docker push $FULL_IMAGE
 
       - name: Set AKS Context
         uses: azure/aks-set-context@v4
         with:
-          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
-          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+          resource-group: ${{ env.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ env.AKS_CLUSTER_NAME }}
 
       - name: Deploy Manifests to AKS
         run: |
-          sed -i "s|ACR_PLACEHOLDER|${{ secrets.ACR_NAME }}|g" k8s/deployment.yaml
+          sed -i "s|ACR_PLACEHOLDER|${ACR_NAME}|g" k8s/deployment.yaml
           sed -i "s|IMAGE_TAG_PLACEHOLDER|${{ github.sha }}|g" k8s/deployment.yaml
           kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/hpa.yaml
           kubectl rollout status deployment/aks-lb-demo --timeout=120s
-
-     
