@@ -1,4 +1,4 @@
-@'
+
 name: Build and Deploy to AKS
 
 on:
@@ -46,4 +46,4 @@ jobs:
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/hpa.yaml
           kubectl rollout status deployment/aks-lb-demo --timeout=120s
-'@ | Set-Content -Path ".github\workflows\deploy-aks.yml" -Encoding UTF8
+ | Set-Content -Path ".github\workflows\deploy-aks.yml" -Encoding UTF8
