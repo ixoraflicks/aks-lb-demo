@@ -43,4 +43,33 @@ jobs:
           kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/hpa.yaml
+<<<<<<< HEAD
           kubectl rollout status deployment/aks-lb-demo --timeout=120s
+=======
+          kubectl rollout status deployment/aks-lb-demo --timeout=120s
+
+     - name: Build and Push Docker Image to ACR
+        run: |
+          ACR_NAME="${{ fromJson(secrets.AKS_CONFIG).acrName }}"
+          az acr login --name $ACR_NAME
+          IMAGE_TAG=${{ github.sha }}
+          FULL_IMAGE="${ACR_NAME}.azurecr.io/aks-lb-demo:${IMAGE_TAG}"
+          docker build -t $FULL_IMAGE ./app
+          docker push $FULL_IMAGE
+
+      - name: Set AKS Context
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ fromJson(secrets.AKS_CONFIG).resourceGroup }}
+          cluster-name: ${{ fromJson(secrets.AKS_CONFIG).clusterName }}
+
+      - name: Deploy Manifests to AKS
+        run: |
+          ACR_NAME="${{ fromJson(secrets.AKS_CONFIG).acrName }}"
+          sed -i "s|ACR_PLACEHOLDER|${ACR_NAME}|g" k8s/deployment.yaml
+          sed -i "s|IMAGE_TAG_PLACEHOLDER|${{ github.sha }}|g" k8s/deployment.yaml
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/hpa.yaml
+          kubectl rollout status deployment/aks-lb-demo --timeout=120s
+>>>>>>> 8a2c955525819b76ff3dd5e5a54ca58bfc6284be
