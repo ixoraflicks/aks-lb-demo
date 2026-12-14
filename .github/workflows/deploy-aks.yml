@@ -9,7 +9,6 @@ permissions:
   id-token: write     # required for OIDC
   contents: read
 
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -18,9 +17,7 @@ jobs:
       - name: Azure Login via OIDC
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Build and Push Docker Image to ACR
         run: |
@@ -45,13 +42,4 @@ jobs:
           kubectl apply -f k8s/hpa.yaml
           kubectl rollout status deployment/aks-lb-demo --timeout=120s
 
-      - name: Check Azure values
-        env:
-          CID_SECRET: ${{ secrets.AZURE_CLIENT_ID }}
-          CID_VAR: ${{ vars.AZURE_CLIENT_ID }}
-          TID_SECRET: ${{ secrets.AZURE_TENANT_ID }}
-          TID_VAR: ${{ vars.AZURE_TENANT_ID }}
-        run: |
-          for v in CID_SECRET CID_VAR TID_SECRET TID_VAR; do
-            if [ -n "${!v}" ]; then echo "$v: present"; else echo "$v: EMPTY"; fi
-          done
+     
