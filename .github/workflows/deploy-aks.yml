@@ -1,11 +1,11 @@
 
-name: Azure OIDC Authentication Test
+name: Azure OIDC Diagnostic
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   id-token: write
@@ -16,8 +16,34 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Check Azure variables
+        shell: bash
+        env:
+          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          echo "Checking GitHub Actions variables..."
+
+          [ -n "$CLIENT_ID" ] || {
+            echo "ERROR: AZURE_CLIENT_ID is empty"
+            exit 1
+          }
+
+          [ -n "$TENANT_ID" ] || {
+            echo "ERROR: AZURE_TENANT_ID is empty"
+            exit 1
+          }
+
+          [ -n "$SUBSCRIPTION_ID" ] || {
+            echo "ERROR: AZURE_SUBSCRIPTION_ID is empty"
+            exit 1
+          }
+
+          echo "SUCCESS: All three variables are available."
+          echo "Client ID length: ${#CLIENT_ID}"
+          echo "Tenant ID length: ${#TENANT_ID}"
+          echo "Subscription ID length: ${#SUBSCRIPTION_ID}"
 
       - name: Azure Login via OIDC
         uses: azure/login@v2
@@ -26,5 +52,5 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Verify Azure Login
-        run: az account show
+      - name: Verify Azure login
+        run: az account show --output table
