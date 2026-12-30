@@ -1,4 +1,19 @@
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+permissions:
+  id-token: write
+  contents: read
+
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  - name: Azure Login via OIDC
+    uses: azure/login@v2
+    with:
+      client-id: ${{ vars.AZURE_CLIENT_ID }}
+      tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+  - name: Verify Azure Login
+    run: |
+      az account show
+      az account list --output table
