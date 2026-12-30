@@ -1,56 +1,92 @@
 
-name: Azure OIDC Diagnostic
+name: Deploy Node.js Application to AKS
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   id-token: write
   contents: read
 
+env:
+  ACR_NAME: acrlbdemo62427
+  ACR_LOGIN_SERVER: acrlbdemo62427.azurecr.io
+  IMAGE_NAME: aks-lb-demo
+  AKS_NAME: aks-lb-demo
+  RESOURCE_GROUP: rg-aks-lb-demo
+
 jobs:
-  azure-login:
+  build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check Azure variables
-        shell: bash
-        env:
-          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-        run: |
-          echo "Checking GitHub Actions variables..."
+      - name: Checkout source code
+        uses: actions/checkout@v4
 
-          [ -n "$CLIENT_ID" ] || {
-            echo "ERROR: AZURE_CLIENT_ID is empty"
-            exit 1
-          }
-
-          [ -n "$TENANT_ID" ] || {
-            echo "ERROR: AZURE_TENANT_ID is empty"
-            exit 1
-          }
-
-          [ -n "$SUBSCRIPTION_ID" ] || {
-            echo "ERROR: AZURE_SUBSCRIPTION_ID is empty"
-            exit 1
-          }
-
-          echo "SUCCESS: All three variables are available."
-          echo "Client ID length: ${#CLIENT_ID}"
-          echo "Tenant ID length: ${#TENANT_ID}"
-          echo "Subscription ID length: ${#SUBSCRIPTION_ID}"
-
-      - name: Azure Login via OIDC
+      - name: Azure Login using OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Verify Azure login
-        run: az account show --output table
+      - name: Build Docker image
+        run: |
+          IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${GITHUB_SHA}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+          docker build \
+            -t "$IMAGE" \
+            ./app
+
+      - name: Push image to Azure Container Registry
+        run: |
+          az acr login --name "$ACR_NAME"
+          docker push "$IMAGE"
+
+      - name: Install kubectl and kubelogin
+        run: |
+          az aks install-cli \
+            --install-location /usr/local/bin/kubectl \
+            --kubelogin-install-location /usr/local/bin/kubelogin
+
+      - name: Connect to AKS
+        run: |
+          az aks get-credentials \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$AKS_NAME" \
+            --overwrite-existing
+
+          kubelogin convert-kubeconfig -l azurecli
+
+      - name: Update Kubernetes deployment image
+        run: |
+          sed -i \
+            "s|ACR_PLACEHOLDER.azurecr.io/aks-lb-demo:IMAGE_TAG_PLACEHOLDER|${IMAGE}|g" \
+            k8s/deployment.yaml
+
+      - name: Deploy application to AKS
+        run: |
+          kubectl apply -f k8s/
+
+      - name: Verify deployment rollout
+        run: |
+          kubectl rollout status deployment/aks-lb-demo \
+            --timeout=180s
+
+      - name: Display Kubernetes resources
+        run: |
+          echo "===== APPLICATION PODS ====="
+          kubectl get pods -l app=aks-lb-demo -o wide
+
+          echo "===== DEPLOYMENT ====="
+          kubectl get deployment aks-lb-demo
+
+          echo "===== HPA ====="
+          kubectl get hpa aks-lb-hpa
+
+          echo "===== LOAD BALANCER SERVICE ====="
+          kubectl get service aks-lb-service
