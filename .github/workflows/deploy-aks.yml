@@ -26,22 +26,5 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-  
-            - name: Verify GitHub Variables
-        run: |
-          if [ -z "$CLIENT_ID" ]; then
-            echo "ERROR: CLIENT ID is missing"
-            exit 1
-          fi
-
-          if [ -z "$TENANT_ID" ]; then
-            echo "ERROR: TENANT ID is missing"
-            exit 1
-          fi
-
-          echo "Client ID is configured"
-          echo "Tenant ID is configured"
-        env:
-          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}- name: Verify Azure Login
+      - name: Verify Azure Login
         run: az account show
